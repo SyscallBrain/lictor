@@ -1152,6 +1152,8 @@ async fn viewer(args: Vec<String>) -> ExitCode {
 /// than a lane, and the latest output and agent prompts live at the bottom.
 fn visible_rows(screen: &vt100::Screen, height: u16) -> std::ops::Range<u16> {
     let (rows, cols) = screen.size();
+    let rows = rows.get();
+    let cols = cols.get();
     let last_content = (0..rows)
         .rev()
         .find(|&row| {
@@ -1175,6 +1177,7 @@ fn screen_text(screen: &vt100::Screen, height: u16) -> ratatui::text::Text<'stat
         text::{Line, Span, Text},
     };
     let (_, cols) = screen.size();
+    let cols = cols.get();
     let mut lines = Vec::new();
     for row in visible_rows(screen, height) {
         let mut spans = Vec::new();
@@ -1796,10 +1799,15 @@ fn collect_pane_ids(node: &serde_json::Value, output: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::num::NonZeroU16;
 
     #[test]
     fn viewer_keeps_the_newest_rows_when_the_source_is_taller() {
-        let mut parser = vt100::Parser::new(10, 20, 0);
+        let mut parser = vt100::Parser::new(
+            NonZeroU16::new(10).unwrap(),
+            NonZeroU16::new(20).unwrap(),
+            0,
+        );
         for n in 0..8 {
             parser.process(format!("line {n}\r\n").as_bytes());
         }
