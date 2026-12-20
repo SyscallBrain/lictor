@@ -15,7 +15,6 @@ use rand::seq::SliceRandom;
 use std::{
     collections::HashSet,
     io::{self, IsTerminal},
-    num::NonZeroU16,
     process::ExitCode,
 };
 
@@ -1800,6 +1799,7 @@ fn collect_pane_ids(node: &serde_json::Value, output: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::num::NonZeroU16;
 
     #[test]
     fn viewer_keeps_the_newest_rows_when_the_source_is_taller() {
