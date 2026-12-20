@@ -2,6 +2,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use std::io::{self, BufRead, Read};
+use std::num::NonZeroU16;
 use thiserror::Error;
 
 pub const LINE_LIMIT: usize = 8 * 1024 * 1024;
@@ -81,7 +82,11 @@ impl TerminalMirror {
     pub fn new(rows: u16, cols: u16) -> Self {
         // The viewer renders a screen, not terminal scrollback; bound parser memory.
         Self {
-            parser: vt100::Parser::new(rows.max(1), cols.max(1), 0),
+            parser: vt100::Parser::new(
+                NonZeroU16::new(rows.max(1)).unwrap(),
+                NonZeroU16::new(cols.max(1)).unwrap(),
+                0,
+            ),
             next_seq: 1,
             initialized: false,
         }
@@ -124,14 +129,21 @@ impl TerminalMirror {
         if !self.initialized && !f.full {
             return Err(StreamError::MissingFull);
         }
-        if self.initialized && !f.full && self.parser.screen().size() != (f.height, f.width) {
-            return Err(StreamError::DeltaResize);
+        if self.initialized && !f.full {
+            let (rows, cols) = self.parser.screen().size();
+            if rows.get() != f.height || cols.get() != f.width {
+                return Err(StreamError::DeltaResize);
+            }
         }
         let next_seq = f.seq.checked_add(1).ok_or(StreamError::SequenceOverflow)?;
         let bytes = STANDARD.decode(f.bytes)?;
         // Validate before altering the prior screen so a failure retains useful output.
         if f.full {
-            self.parser = vt100::Parser::new(f.height, f.width, 0);
+            self.parser = vt100::Parser::new(
+                NonZeroU16::new(f.height).unwrap(),
+                NonZeroU16::new(f.width).unwrap(),
+                0,
+            );
         }
         self.parser.process(&bytes);
         self.initialized = true;
@@ -205,7 +217,8 @@ mod tests {
         );
         m.apply_json(&frame(2, true, b"New").replace("\"height\":2", "\"height\":3"))
             .unwrap();
-        assert_eq!(m.screen().size(), (3, 8));
+        let (rows, cols) = m.screen().size();
+        assert_eq!((rows.get(), cols.get()), (3, 8));
         assert_eq!(m.screen().contents().trim(), "New");
     }
     #[test]
